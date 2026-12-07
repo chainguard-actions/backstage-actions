@@ -42,7 +42,7 @@ runs:
     # Cache every node_modules folder inside the monorepo
     - name: restore all node_modules
       id: cache-modules
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: chainguard-actions/actions-cache/restore@46c2783c2418d3de33490be27a0d86c6268bc4fd # v6.1.0
       with:
         path: '**/node_modules'
         # We use both yarn.lock and package.json as cache keys to ensure that
@@ -77,7 +77,7 @@ runs:
 
     - name: restore global yarn cache
       id: cache-yarn
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: chainguard-actions/actions-cache/restore@46c2783c2418d3de33490be27a0d86c6268bc4fd # v6.1.0
       if: steps.cache-modules.outputs.cache-hit != 'true'
       with:
         path: ${{ steps.yarn-cache.outputs.dir }}
@@ -93,7 +93,7 @@ runs:
       shell: bash
 
     - name: save global yarn cache
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: chainguard-actions/actions-cache/save@46c2783c2418d3de33490be27a0d86c6268bc4fd # v6.1.0
       if: inputs.save-cache == 'true' && steps.cache-modules.outputs.cache-hit != 'true' && steps.cache-yarn.outputs.cache-hit != 'true'
       with:
         path: ${{ steps.yarn-cache.outputs.dir }}
@@ -101,7 +101,7 @@ runs:
         key: ${{ steps.cache-yarn.outputs.cache-primary-key }}
 
     - name: save all node_modules
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: chainguard-actions/actions-cache/save@46c2783c2418d3de33490be27a0d86c6268bc4fd # v6.1.0
       if: inputs.save-cache == 'true' && steps.cache-modules.outputs.cache-hit != 'true'
       with:
         path: '**/node_modules'
