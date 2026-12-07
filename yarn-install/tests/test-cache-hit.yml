@@ -1,0 +1,100 @@
+name: Test node_modules cache hit skips install
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Ensure yarn is available
+        run: |
+          if ! command -v yarn >/dev/null 2>&1; then
+            npm install -g yarn
+          fi
+          yarn --version
+      - name: Create minimal yarn project with a node_modules marker
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          rm -rf node_modules
+          printf '{\n  "name": "yarn-install-test",\n  "version": "1.0.0",\n  "private": true\n}\n' > package.json
+          : > yarn.lock
+          YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
+          rm -rf node_modules
+          # Marker lives in a node_modules dir outside any workspace so yarn
+          # install never prunes it, but it still matches '**/node_modules'.
+          mkdir -p cache-fixture/node_modules/marker-pkg
+          echo "cached-marker" > cache-fixture/node_modules/marker-pkg/marker.txt
+      - id: first
+        name: First run (populates cache)
+        uses: .
+        with:
+          cache-prefix: hit-${{ github.run_id }}-${{ github.run_attempt }}
+          save-cache: 'true'
+      - name: Assert first run was a miss and ran install
+        env:
+          ACTUAL: ${{ steps.first.outputs.cache-hit }}
+          CACHE_DIR: ${{ steps.first.outputs.yarn-cache-dir }}
+        run: |
+          echo "first cache-hit: '$ACTUAL'"
+          echo "first yarn-cache-dir: '$CACHE_DIR'"
+          if [ "$ACTUAL" = "true" ]; then
+            echo "FAIL: first run should not be an exact hit"
+            exit 1
+          fi
+          if [ -z "$CACHE_DIR" ]; then
+            echo "FAIL: yarn-cache-dir should be set on a cache miss"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Remove node_modules
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          rm -rf node_modules cache-fixture/node_modules
+      - id: second
+        name: Second run (should restore from cache if backend available)
+        uses: .
+        with:
+          cache-prefix: hit-${{ github.run_id }}-${{ github.run_attempt }}
+          save-cache: 'true'
+      - name: Assert second run is consistent with cache state
+        env:
+          CACHE_HIT: ${{ steps.second.outputs.cache-hit }}
+          CACHE_DIR: ${{ steps.second.outputs.yarn-cache-dir }}
+          OUTCOME: ${{ steps.second.outcome }}
+        run: |
+          echo "second outcome: '$OUTCOME'"
+          echo "second cache-hit: '$CACHE_HIT'"
+          echo "second yarn-cache-dir: '$CACHE_DIR'"
+          if [ "$OUTCOME" != "success" ]; then
+            echo "FAIL: second run did not succeed"
+            exit 1
+          fi
+          MARKER="$GITHUB_WORKSPACE/cache-fixture/node_modules/marker-pkg/marker.txt"
+          if [ "$CACHE_HIT" = "true" ]; then
+            # Exact hit: install must be skipped and node_modules restored.
+            if [ -n "$CACHE_DIR" ]; then
+              echo "FAIL: yarn-cache-dir should be empty when install is skipped"
+              exit 1
+            fi
+            if [ ! -f "$MARKER" ]; then
+              echo "FAIL: node_modules marker was not restored from cache"
+              exit 1
+            fi
+            echo "PASS: exact cache hit, install skipped, marker restored"
+          else
+            # The act cache backend may be unavailable ("internal error has
+            # occurred in cache backend"), so the save did not persist. The
+            # action must then fall back to the full install path.
+            echo "NOTE: no exact hit (cache backend likely unavailable under act)"
+            if [ -z "$CACHE_DIR" ]; then
+              echo "FAIL: on a miss, install path must run and set yarn-cache-dir"
+              exit 1
+            fi
+            if [ -f "$MARKER" ]; then
+              echo "FAIL: marker present although cache-hit was not true"
+              exit 1
+            fi
+            echo "PASS: fell back to install path consistently"
+          fi

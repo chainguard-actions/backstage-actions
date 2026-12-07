@@ -1,0 +1,48 @@
+name: Test install with save-cache enabled
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Ensure yarn is available
+        run: |
+          if ! command -v yarn >/dev/null 2>&1; then
+            npm install -g yarn
+          fi
+          yarn --version
+      - name: Create minimal yarn project with a lockfile matching the active yarn version
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          rm -rf node_modules
+          printf '{\n  "name": "yarn-install-test",\n  "version": "1.0.0",\n  "private": true\n}\n' > package.json
+          : > yarn.lock
+          YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
+          rm -rf node_modules
+          # Ensure there is at least one node_modules dir for the cache save step
+          mkdir -p save-fixture/node_modules
+          echo "marker" > save-fixture/node_modules/marker.txt
+      - id: action
+        uses: .
+        with:
+          cache-prefix: save-${{ github.run_id }}-${{ github.run_attempt }}
+          save-cache: 'true'
+      - name: Assert outputs
+        env:
+          CACHE_HIT: ${{ steps.action.outputs.cache-hit }}
+          CACHE_DIR: ${{ steps.action.outputs.yarn-cache-dir }}
+        run: |
+          echo "cache-hit: '$CACHE_HIT'"
+          echo "yarn-cache-dir: '$CACHE_DIR'"
+          if [ "$CACHE_HIT" = "true" ]; then
+            echo "FAIL: did not expect an exact cache hit for a fresh prefix"
+            exit 1
+          fi
+          if [ -z "$CACHE_DIR" ]; then
+            echo "FAIL: yarn-cache-dir output is empty"
+            exit 1
+          fi
+          echo "PASS"

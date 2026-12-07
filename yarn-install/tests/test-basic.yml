@@ -1,0 +1,63 @@
+name: Test basic install (no cache save)
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Ensure yarn is available
+        run: |
+          if ! command -v yarn >/dev/null 2>&1; then
+            npm install -g yarn
+          fi
+          yarn --version
+      - name: Create minimal yarn project with a lockfile matching the active yarn version
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          rm -rf node_modules
+          printf '{\n  "name": "yarn-install-test",\n  "version": "1.0.0",\n  "private": true\n}\n' > package.json
+          : > yarn.lock
+          # Generate a lockfile in the format of whichever yarn is active
+          # (v1 or berry) so the action's --frozen-lockfile/--immutable passes.
+          YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
+          rm -rf node_modules
+          echo "--- yarn.lock ---"
+          cat yarn.lock
+      - id: action
+        uses: .
+        with:
+          cache-prefix: basic-${{ github.run_id }}-${{ github.run_attempt }}
+          save-cache: 'false'
+      - name: Assert no exact cache hit
+        env:
+          ACTUAL: ${{ steps.action.outputs.cache-hit }}
+        run: |
+          echo "cache-hit: '$ACTUAL'"
+          if [ "$ACTUAL" = "true" ]; then
+            echo "FAIL: did not expect an exact cache hit for a fresh prefix"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Assert yarn cache dir output
+        env:
+          ACTUAL: ${{ steps.action.outputs.yarn-cache-dir }}
+        run: |
+          echo "yarn-cache-dir: '$ACTUAL'"
+          if [ -z "$ACTUAL" ]; then
+            echo "FAIL: yarn-cache-dir output is empty"
+            exit 1
+          fi
+          if [[ "$(yarn --version)" =~ ^1\. ]]; then
+            EXPECTED="$(yarn cache dir)"
+          else
+            EXPECTED="$(yarn config get cacheFolder)"
+          fi
+          echo "expected: '$EXPECTED'"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "FAIL: yarn-cache-dir mismatch"
+            exit 1
+          fi
+          echo "PASS"
