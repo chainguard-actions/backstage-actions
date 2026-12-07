@@ -1,0 +1,75 @@
+name: Test basic install without saving cache
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Set up a minimal yarn project at the workspace root
+        id: setup
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+        run: |
+          set -e
+          command -v yarn >/dev/null 2>&1 || npm install -g yarn
+          mkdir -p /tmp/yarn-backup
+          for f in package.json yarn.lock .yarnrc.yml .yarnrc .pnp.cjs; do
+            if [ -e "$f" ]; then mv "$f" "/tmp/yarn-backup/$f"; fi
+          done
+          mkdir -p act-yarn-fixture/local-dep
+          cat > act-yarn-fixture/local-dep/package.json <<'EOF'
+          {"name":"act-local-dep","version":"1.0.0","main":"index.js"}
+          EOF
+          echo "module.exports = 'hello';" > act-yarn-fixture/local-dep/index.js
+          cat > package.json <<'EOF'
+          {"name":"act-yarn-test","version":"1.0.0","private":true,"dependencies":{"act-local-dep":"file:./act-yarn-fixture/local-dep"}}
+          EOF
+          echo "yarn version: $(yarn --version)"
+          yarn install
+          rm -rf node_modules
+          test -f yarn.lock
+          echo "prefix=act-yarn-$(date +%s%N)-$RANDOM" >> "$GITHUB_OUTPUT"
+      - id: action
+        uses: .
+        with:
+          cache-prefix: ${{ steps.setup.outputs.prefix }}
+          save-cache: 'false'
+      - name: Assert cache miss and dependencies installed
+        env:
+          CACHE_HIT: ${{ steps.action.outputs.cache-hit }}
+          CACHE_DIR: ${{ steps.action.outputs.yarn-cache-dir }}
+        run: |
+          echo "cache-hit: $CACHE_HIT"
+          echo "yarn-cache-dir: $CACHE_DIR"
+          if [ "$CACHE_HIT" = "true" ]; then
+            echo "FAIL: expected no exact cache hit with a fresh prefix"
+            exit 1
+          fi
+          if [ -z "$CACHE_DIR" ]; then
+            echo "FAIL: yarn-cache-dir output is empty"
+            exit 1
+          fi
+          if [[ "$(yarn --version)" =~ ^1\. ]]; then
+            EXPECTED="$(yarn cache dir)"
+          else
+            EXPECTED="$(yarn config get cacheFolder)"
+          fi
+          if [ "$CACHE_DIR" != "$EXPECTED" ]; then
+            echo "FAIL: expected yarn-cache-dir '$EXPECTED'"
+            exit 1
+          fi
+          if [ ! -f node_modules/act-local-dep/index.js ]; then
+            echo "FAIL: node_modules/act-local-dep/index.js not installed"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -rf node_modules act-yarn-fixture package.json yarn.lock
+          for f in package.json yarn.lock .yarnrc.yml .yarnrc .pnp.cjs; do
+            if [ -e "/tmp/yarn-backup/$f" ]; then mv "/tmp/yarn-backup/$f" "$f"; fi
+          done

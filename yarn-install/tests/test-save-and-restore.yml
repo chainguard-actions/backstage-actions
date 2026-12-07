@@ -1,0 +1,106 @@
+name: Test saving cache then re-running (exact hit if cache backend works)
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Set up a minimal yarn project at the workspace root
+        id: setup
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+        run: |
+          set -e
+          command -v yarn >/dev/null 2>&1 || npm install -g yarn
+          mkdir -p /tmp/yarn-backup
+          for f in package.json yarn.lock .yarnrc.yml .yarnrc .pnp.cjs; do
+            if [ -e "$f" ]; then mv "$f" "/tmp/yarn-backup/$f"; fi
+          done
+          mkdir -p act-yarn-fixture/local-dep
+          cat > act-yarn-fixture/local-dep/package.json <<'EOF'
+          {"name":"act-local-dep","version":"1.0.0","main":"index.js"}
+          EOF
+          echo "module.exports = 'hello';" > act-yarn-fixture/local-dep/index.js
+          cat > package.json <<'EOF'
+          {"name":"act-yarn-test","version":"1.0.0","private":true,"dependencies":{"act-local-dep":"file:./act-yarn-fixture/local-dep"}}
+          EOF
+          echo "yarn version: $(yarn --version)"
+          yarn install
+          rm -rf node_modules
+          test -f yarn.lock
+          echo "prefix=act-yarn-save-$(date +%s%N)-$RANDOM" >> "$GITHUB_OUTPUT"
+      - id: first
+        uses: .
+        with:
+          cache-prefix: ${{ steps.setup.outputs.prefix }}
+          save-cache: 'true'
+      - name: Assert first run was a miss and installed deps
+        env:
+          CACHE_HIT: ${{ steps.first.outputs.cache-hit }}
+          CACHE_DIR: ${{ steps.first.outputs.yarn-cache-dir }}
+        run: |
+          echo "cache-hit: $CACHE_HIT"
+          echo "yarn-cache-dir: $CACHE_DIR"
+          if [ "$CACHE_HIT" = "true" ]; then
+            echo "FAIL: first run should not be an exact hit (fresh prefix)"
+            exit 1
+          fi
+          if [ -z "$CACHE_DIR" ]; then
+            echo "FAIL: yarn-cache-dir should be set on a miss"
+            exit 1
+          fi
+          if [ ! -f node_modules/act-local-dep/index.js ]; then
+            echo "FAIL: dependency not installed"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Remove node_modules before second run
+        run: rm -rf node_modules
+      - id: second
+        uses: .
+        with:
+          cache-prefix: ${{ steps.setup.outputs.prefix }}
+          save-cache: 'true'
+      - name: Assert second run either hit the cache or reinstalled cleanly
+        env:
+          CACHE_HIT: ${{ steps.second.outputs.cache-hit }}
+          CACHE_DIR: ${{ steps.second.outputs.yarn-cache-dir }}
+          OUTCOME: ${{ steps.second.outcome }}
+        run: |
+          echo "outcome: $OUTCOME"
+          echo "cache-hit: $CACHE_HIT"
+          echo "yarn-cache-dir: '$CACHE_DIR'"
+          if [ "$OUTCOME" != "success" ]; then
+            echo "FAIL: second run did not succeed"
+            exit 1
+          fi
+          if [ ! -f node_modules/act-local-dep/index.js ]; then
+            echo "FAIL: node_modules missing after second run"
+            exit 1
+          fi
+          if [ "$CACHE_HIT" = "true" ]; then
+            # Cache backend works: install must have been skipped.
+            if [ -n "$CACHE_DIR" ]; then
+              echo "FAIL: yarn-cache-dir should be empty when install is skipped"
+              exit 1
+            fi
+            echo "PASS: exact cache hit, node_modules restored from cache"
+          else
+            # Cache backend unavailable under act (save is a no-op with a warning):
+            # the action must fall back to a normal install.
+            if [ -z "$CACHE_DIR" ]; then
+              echo "FAIL: yarn-cache-dir should be set when install ran"
+              exit 1
+            fi
+            echo "PASS: no cache hit (cache backend unavailable), deps reinstalled"
+          fi
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -rf node_modules act-yarn-fixture package.json yarn.lock
+          for f in package.json yarn.lock .yarnrc.yml .yarnrc .pnp.cjs; do
+            if [ -e "/tmp/yarn-backup/$f" ]; then mv "/tmp/yarn-backup/$f" "$f"; fi
+          done
