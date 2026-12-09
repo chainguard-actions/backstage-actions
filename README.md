@@ -10,8 +10,8 @@ Hardened by [Chainguard](https://www.chainguard.dev) from the upstream action at
 |---------|-----|-----------------|------------------|
 | v0.6.17 | [`v0.6.17`](https://github.com/chainguard-actions/backstage-actions/tree/v0.6.17) | — | [`yarn-install`](https://github.com/chainguard-actions/backstage-actions/blob/v0.6.17/yarn-install/HARDENING.md) |
 | v0.7.13 | [`v0.7.13`](https://github.com/chainguard-actions/backstage-actions/tree/v0.7.13) | — | [`yarn-install`](https://github.com/chainguard-actions/backstage-actions/blob/v0.7.13/yarn-install/HARDENING.md) |
-| v0.8.0 | [`v0.8.0`](https://github.com/chainguard-actions/backstage-actions/tree/v0.8.0) | — | [`yarn-install`](https://github.com/chainguard-actions/backstage-actions/blob/v0.8.0/yarn-install/HARDENING.md) |
-| v0.8.1 | [`v0.8.1`](https://github.com/chainguard-actions/backstage-actions/tree/v0.8.1) | [`3346ed9`](https://github.com/backstage/actions/commit/3346ed9ed3ea88b500a7b59066a245b8dcc74cdc) | [`yarn-install`](https://github.com/chainguard-actions/backstage-actions/blob/v0.8.1/yarn-install/HARDENING.md) |
+| v0.8.0 | [`v0.8.0`](https://github.com/chainguard-actions/backstage-actions/tree/v0.8.0) | [`51a1bf0`](https://github.com/backstage/actions/commit/51a1bf081d6cc92839d1379115caa8350ebb1fe3) | [`yarn-install`](https://github.com/chainguard-actions/backstage-actions/blob/v0.8.0/yarn-install/HARDENING.md) |
+| v0.8.1 | [`v0.8.1`](https://github.com/chainguard-actions/backstage-actions/tree/v0.8.1) | — | [`yarn-install`](https://github.com/chainguard-actions/backstage-actions/blob/v0.8.1/yarn-install/HARDENING.md) |
 
 ## Privacy
 
