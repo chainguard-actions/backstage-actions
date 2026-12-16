@@ -40,8 +40,10 @@ runs:
         # We use both yarn.lock and package.json as cache keys to ensure that
         # changes to local monorepo packages bust the cache.
         key: ${{ inputs.cache-prefix }}-node_modules-${{ hashFiles('yarn.lock', '**/package.json') }}
+
     # If we get a cache hit for node_modules, there's no need to bring in the global
     # yarn cache or run yarn install, as all dependencies will be installed already.
+
     - name: find location of global yarn cache
       id: yarn-cache
       if: steps.cache-modules.outputs.cache-hit != 'true'
@@ -59,6 +61,7 @@ runs:
           echo install-flag="$flag"
         } >> "$GITHUB_OUTPUT"
       shell: bash
+
     - name: cache global yarn cache
       uses: chainguard-actions/actions-cache@46c2783c2418d3de33490be27a0d86c6268bc4fd # v6.1.0
       if: steps.cache-modules.outputs.cache-hit != 'true'
@@ -67,6 +70,7 @@ runs:
         key: ${{ inputs.cache-prefix }}-yarn-${{ hashFiles('yarn.lock') }}
         restore-keys: |
           ${{ inputs.cache-prefix }}-yarn-
+
     - name: yarn install
       env:
         INSTALL_FLAG: ${{ steps.yarn-cache.outputs.install-flag }}
