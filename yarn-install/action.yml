@@ -69,6 +69,8 @@ runs:
           flag='--immutable'
         fi
 
+        dir=$(printf '%s' "$dir" | tr -d '\n\r')
+
         {
           echo dir="$dir"
           echo install-flag="$flag"
